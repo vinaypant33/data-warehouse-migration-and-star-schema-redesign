@@ -40,15 +40,19 @@ def accepted_values(conn, table, column, values):
         f"SELECT COUNT(*) FROM {table} WHERE {column} NOT IN ({marks})", values).fetchone()[0]
 
 
-def reconcile_revenue(conn, tolerance=0.01):
-    """Net revenue in the fact table must match the same sum over the raw legacy rows."""
-    legacy = conn.execute("""
-        SELECT ROUND(SUM(
+def reconcile_revenue(conn):
+    """Net revenue in the fact table must match the same sum over the raw legacy rows.
+
+    fact_sales rounds each line to 2 decimals, so the totals may differ by up to
+    half a cent per line; anything beyond that is a real mismatch.
+    """
+    legacy, lines = conn.execute("""
+        SELECT SUM(
             CAST(REPLACE(REPLACE(unit_price, '$', ''), ',', '') AS REAL) * qty
-            * (1 - COALESCE(discount_pct, 0) / 100.0)), 2)
-        FROM legacy_orders""").fetchone()[0]
-    star = conn.execute("SELECT ROUND(SUM(net_amount), 2) FROM fact_sales").fetchone()[0]
-    return 0 if abs((legacy or 0) - (star or 0)) <= tolerance * max(1, len(str(legacy))) else 1
+            * (1 - COALESCE(discount_pct, 0) / 100.0)), COUNT(*)
+        FROM legacy_orders""").fetchone()
+    star = conn.execute("SELECT SUM(net_amount) FROM fact_sales").fetchone()[0]
+    return 0 if abs((legacy or 0) - (star or 0)) <= 0.005 * lines else 1
 
 
 def run_checks(conn: sqlite3.Connection, tests_file: Path = TESTS_FILE) -> list:
