@@ -34,6 +34,16 @@ def build_order(models: dict) -> list:
     return list(graphlib.TopologicalSorter(dependencies(models)).static_order())
 
 
+def lineage_mermaid(models: dict) -> str:
+    """Model lineage as a Mermaid flowchart, sources included."""
+    lines = ["flowchart LR"]
+    for name, deps in sorted(dependencies(models).items()):
+        sources = sorted(set(re.findall(r"\b(legacy_\w+)\b", models[name])))
+        for parent in sorted(deps) + sources:
+            lines.append(f"    {parent} --> {name}")
+    return "\n".join(lines)
+
+
 def compile_sql(sql: str) -> str:
     return REF.sub(lambda m: m.group(1), sql).strip().rstrip(";")
 

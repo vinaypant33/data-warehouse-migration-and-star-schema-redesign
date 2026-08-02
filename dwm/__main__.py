@@ -1,4 +1,4 @@
-"""Command line: python -m dwm {seed,audit,build,test,all} [--db warehouse.db]"""
+"""Command line: python -m dwm {seed,audit,build,test,lineage,all} [--db warehouse.db]"""
 import argparse
 import sqlite3
 import sys
@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .audit import audit, to_markdown
 from .checks import run_checks
-from .runner import build
+from .runner import build, lineage_mermaid, load_models
 from .seed import seed
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
@@ -41,9 +41,13 @@ def cmd_test(conn, _):
     return 1 if failed else 0
 
 
+def cmd_lineage(_, __):
+    print(lineage_mermaid(load_models()))
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="dwm", description=__doc__)
-    p.add_argument("command", choices=["seed", "audit", "build", "test", "all"])
+    p.add_argument("command", choices=["seed", "audit", "build", "test", "lineage", "all"])
     p.add_argument("--db", default="warehouse.db")
     p.add_argument("--write", action="store_true", help="audit: write docs/legacy_audit.md")
     args = p.parse_args(argv)
@@ -54,7 +58,7 @@ def main(argv=None):
             cmd_build(conn, args)
             return cmd_test(conn, args)
         return {"seed": cmd_seed, "audit": cmd_audit, "build": cmd_build,
-                "test": cmd_test}[args.command](conn, args) or 0
+                "test": cmd_test, "lineage": cmd_lineage}[args.command](conn, args) or 0
 
 
 if __name__ == "__main__":
